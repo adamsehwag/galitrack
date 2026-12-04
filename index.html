@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>GaliTrack - Route Recorder & Backtracker</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<link rel="stylesheet" href="lib/leaflet.css" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--el:#334155;--tx:#f8fafc;--mu:#94a3b8;--g:#22c55e;--gd:#16a34a;--b:#3b82f6;--r:#ef4444;--a:#f59e0b;--bd:rgba(148,163,184,.2);--nav:68px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+html,body{height:100%;height:100dvh;background:var(--bg);color:var(--tx);overflow:hidden}
+.shell{display:flex;flex-direction:column;height:100%}
+.tab{display:none;flex:1;position:relative;overflow:hidden;min-height:0}
+.tab.active{display:flex;flex-direction:column}
+.hidden{display:none!important}
+#mapbox{position:absolute;inset:0;overflow:hidden;z-index:1}
+#map{position:absolute;inset:0;background:#1e293b;transition:transform .25s linear}
+#map.hu{inset:-30%}
+.top{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;z-index:1000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.stats{background:rgba(15,23,42,.92);backdrop-filter:blur(10px);border:1px solid var(--bd);border-radius:16px;padding:10px 8px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto}
+.sl{display:block;font-size:.66rem;color:var(--mu);font-weight:600}
+.sv{display:block;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums}
+.good{color:var(--g)}.warn{color:var(--a)}.bad{color:var(--r)}
+.banner{display:none;background:rgba(20,83,45,.95);border:1px solid var(--g);color:#dcfce7;border-radius:14px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto;align-items:center;justify-content:space-between;gap:10px}
+.banner.show{display:flex}
+.bt-t{font-size:.75rem;font-weight:700;color:#86efac}
+.bt-d{font-size:1.25rem;font-weight:800;color:#fff}
+.bt-x{font-size:.95rem;font-weight:700;color:#fde68a;margin-top:2px}
+.msg{display:none;border-radius:14px;padding:12px 14px;text-align:center;font-weight:700;font-size:.92rem;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto;color:#fff;background:#1e293b;border:1px solid var(--bd)}
+.msg.show{display:block}
+.msg.ok{background:linear-gradient(135deg,#16a34a,#15803d);border:2px solid #86efac}
+.msg.warn{background:#78350f;border-color:var(--a);color:#fef3c7}
+.msg.bad{background:#7f1d1d;border-color:var(--r);color:#fee2e2}
+.fl{position:absolute;right:14px;bottom:100px;z-index:1000;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.pill{background:rgba(15,23,42,.94);color:var(--tx);border:1px solid var(--bd);border-radius:999px;padding:10px 15px;font-size:.84rem;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer}
+.pill:active,.ab:active,.cb:active{transform:scale(.96)}
+.ctl{position:absolute;bottom:16px;left:12px;right:12px;z-index:1000;display:flex;gap:8px}
+.ab{flex:1;border:none;border-radius:16px;padding:12px 4px;font-size:.74rem;font-weight:700;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 8px 20px rgba(0,0,0,.4);background:var(--el)}
+.ab:not(.big){font-size:1.15rem}.ab span{font-size:.72rem}
+.ab.big{flex-direction:row;justify-content:center;gap:8px;font-size:1rem;padding:16px 14px}
+.start{background:linear-gradient(135deg,var(--g),var(--gd))}.stop{background:linear-gradient(135deg,var(--r),#dc2626)}.back{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+.user{position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.pulse{position:absolute;width:34px;height:34px;border-radius:50%;background:rgba(59,130,246,.35);animation:gp 1.8s infinite ease-out}
+@keyframes gp{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.7);opacity:0}}
+.arw{position:absolute;width:44px;height:44px;display:flex;align-items:flex-start;justify-content:center;transition:transform .15s linear}
+.arw i{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:13px solid #38bdf8;margin-top:1px}
+.dot{position:relative;width:16px;height:16px;background:#3b82f6;border:3px solid #fff;border-radius:50%;box-shadow:0 0 8px rgba(59,130,246,.9);z-index:2}
+.flag,.pin{font-size:24px;line-height:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))}
+.head{padding:calc(18px + env(safe-area-inset-top)) 16px 12px;border-bottom:1px solid var(--bd)}
+.head h1{font-size:1.35rem;font-weight:800}.head p{font-size:.85rem;color:var(--mu);margin-top:4px}
+.tools{display:flex;gap:8px;padding:12px 16px 0}
+.inp{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:1rem;outline:none}
+.inp:focus{border-color:var(--b)}
+.tools .inp{padding:10px 12px;font-size:.9rem}.tools select{width:auto}
+.list{flex:1;overflow-y:auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:12px}
+.empty{text-align:center;padding:56px 20px;color:var(--mu);font-size:.9rem}
+.rc{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.rt{display:flex;justify-content:space-between;gap:10px}
+.rn{font-size:1.05rem;font-weight:700;word-break:break-word}.rm{font-size:.78rem;color:var(--mu);margin-top:4px}
+.badge{background:rgba(59,130,246,.16);color:#93c5fd;border:1px solid rgba(59,130,246,.35);padding:5px 10px;border-radius:999px;font-size:.8rem;font-weight:700;white-space:nowrap;height:fit-content}
+.ra{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ra.r3{grid-template-columns:1fr 1fr auto}.ra.r1{grid-template-columns:1fr}
+.cb{border:none;border-radius:12px;padding:10px;font-size:.84rem;font-weight:700;cursor:pointer;color:#fff;background:var(--el)}
+.cb.k{background:var(--gd)}.cb.d{background:rgba(239,68,68,.16);color:#fca5a5;border:1px solid rgba(239,68,68,.35)}
+.set{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.row{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;font-size:.95rem;font-weight:600}
+.row input{width:22px;height:22px;accent-color:var(--g)}
+.note{font-size:.8rem;color:var(--mu);line-height:1.5;padding:4px 4px 0}
+nav{height:var(--nav);background:#0b1120;border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:1200}
+nav button{background:transparent;border:none;color:var(--mu);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:.78rem;font-weight:600;cursor:pointer}
+nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
+.modal{position:fixed;inset:0;background:rgba(2,6,23,.78);backdrop-filter:blur(4px);z-index:2000;display:none;align-items:center;justify-content:center;padding:20px}
+.modal.open{display:flex}
+.mc{width:100%;max-width:380px;background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:20px;box-shadow:0 20px 40px rgba(0,0,0,.6)}
+.mc h2{font-size:1.2rem;margin-bottom:6px}.mc p{font-size:.85rem;color:var(--mu);margin-bottom:14px}.mc .inp{margin-bottom:16px}
+.mb-row{display:flex;gap:8px}.mb{flex:1;padding:13px 6px;border:none;border-radius:12px;font-size:.92rem;font-weight:700;cursor:pointer;background:var(--el);color:var(--tx)}
+.mb.s{background:var(--g);color:#052e16}
+.toast{position:fixed;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(15,23,42,.96);color:#f8fafc;border:1px solid var(--bd);padding:10px 16px;border-radius:999px;font-size:.85rem;font-weight:600;z-index:2500;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="shell">
+  <section id="tab-tracker" class="tab active">
+    <div id="mapbox"><div id="map"></div></div>
+    <div class="top">
+      <div class="stats">
+        <div><span class="sl">Distance</span><span id="s-dist" class="sv">0 m</span></div>
+        <div><span class="sl">Time</span><span id="s-time" class="sv">00:00</span></div>
+        <div><span class="sl">Avg speed</span><span id="s-spd" class="sv">0.0</span></div>
+        <div><span class="sl">GPS</span><span id="s-acc" class="sv">-- m</span></div>
+      </div>
+      <div id="bt" class="banner">
+        <div><div class="bt-t">🔄 Wapas Start Par Jayein</div><div id="bt-dist" class="bt-d">...</div><div id="bt-turn" class="bt-x"></div></div>
+        <span style="font-size:1.5rem">🚩</span>
+      </div>
+      <div id="msg" class="msg"></div>
+    </div>
+    <div class="fl">
+      <button id="btn-layer" class="pill">🗺️ Street</button>
+      <button id="btn-hu" class="pill">⬆️ North Up</button>
+      <button id="btn-maps" class="pill hidden">🧭 Route tak Maps</button>
+      <button id="btn-share" class="pill">📤 Location Share</button>
+      <button id="btn-center" class="pill">📍 Center on Me</button>
+    </div>
+    <div class="ctl">
+      <button id="b-start" class="ab big start">▶️ Start Route Record</button>
+      <button id="b-stop" class="ab stop hidden">⏹️<span>Stop & Save</span></button>
+      <button id="b-pause" class="ab hidden">⏸️<span>Pause</span></button>
+      <button id="b-pin" class="ab hidden">📌<span>Pin</span></button>
+      <button id="b-ret" class="ab back hidden">🔄<span>Return</span></button>
+      <button id="b-exit" class="ab big hidden">✖️ Exit Backtrack</button>
+    </div>
+  </section>
+
+  <section id="tab-saved" class="tab">
+    <div class="head"><h1>Saved Routes</h1><p>Aapki recorded galiyan, is device par saved.</p></div>
+    <div class="tools">
+      <input id="q" class="inp" type="search" placeholder="🔍 Route dhoondo" />
+      <select id="sort" class="inp"><option value="new">Naye</option><option value="long">Lambe</option><option value="name">Naam</option></select>
+    </div>
+    <div id="list" class="list"></div>
+  </section>
+
+  <section id="tab-set" class="tab">
+    <div class="head"><h1>Settings</h1><p>Backup, voice aur battery.</p></div>
+    <div class="set">
+      <label class="row"><span>🔊 Voice + vibration guidance</span><input type="checkbox" id="o-voice" /></label>
+      <label class="row"><span>🔋 Low battery mode (kam GPS)</span><input type="checkbox" id="o-low" /></label>
+      <label class="row"><span>🧭 Heading-up map</span><input type="checkbox" id="o-hu" /></label>
+      <button id="o-export" class="cb v" style="padding:14px">⬇️ Saare routes ka backup (JSON)</button>
+      <label class="cb v" style="padding:14px;text-align:center">⬆️ Import (JSON / GPX)<input id="o-import" type="file" accept=".json,.gpx,application/json" multiple hidden /></label>
+      <p class="note">Tip: GPS tab tak chalta hai jab tak screen on ho. Recording ke dauran screen lock mat karo. Offline map ke liye OSM view mein pehle jo area dekhoge wahi baad mein offline dikhega. Data sirf is browser mein hai, isliye kabhi-kabhi backup le lo.</p>
+    </div>
+  </section>
+
+  <nav>
+    <button class="active" data-tab="tab-tracker"><b>🧭</b>Tracker</button>
+    <button data-tab="tab-saved"><b>🗺️</b>Saved</button>
+    <button data-tab="tab-set"><b>⚙️</b>Settings</button>
+  </nav>
+</div>
+
+<div id="dlg" class="modal"><div class="mc"><h2 id="d-t"></h2><p id="d-p"></p><input id="d-i" class="inp hidden" maxlength="60" /><div id="d-b" class="mb-row"></div></div></div>
+<div id="toast" class="toast"></div>
+
+<script src="lib/leaflet.js"></script>
+<script>window.L||document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
+<script>
+(()=>{"use strict";
+const $=id=>document.getElementById(id);
+const CAP=window.Capacitor,NAT=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform()),PL=n=>(CAP&&CAP.Plugins&&CAP.Plugins[n])||null;
+const KEY="galitrack_saved_routes_v1",DRAFT="galitrack_draft_v1",SET="galitrack_settings_v1";
+const MAX_ACC=25,START_ACC=15,ARRIVE=15,OFF=25,TURN_AT=25,WP_AT=20;
+const LINE={color:"#3b82f6",weight:6,opacity:.95,lineJoin:"round"};
+const MAPS=[
+ {l:"🗺️ Street",u:"https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",o:{maxZoom:20,attribution:"&copy; Google Maps"}},
+ {l:"🛰️ Satellite",u:"https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",o:{maxZoom:20,attribution:"&copy; Google Maps"}},
+ {l:"🌍 OSM (offline)",u:"https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",o:{maxZoom:19,crossOrigin:true,attribution:"&copy; OpenStreetMap"}}];
+const S={map:null,tile:null,sty:0,user:null,start:null,rec:null,bt:null,wpm:[],watch:null,pos:null,head:0,auto:true,
+ on:false,paused:false,coords:[],wps:[],dist:0,ms:0,seg:0,lastT:0,tick:null,btOn:false,btLive:false,B:null,wake:null,gid:0,gbg:false,filter:"",sort:"new"};
+
+/* ---------- helpers ---------- */
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{toast("Storage full! Backup lo aur purane routes delete karo.");return false}};
+const cfg=Object.assign({voice:true,low:false,hu:false},load(SET,{}));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const fmt=m=>m>=1000?(m/1000).toFixed(2)+" km":Math.round(m)+" m";
+const fmtT=s=>{const h=s/3600|0,m=(s%3600)/60|0;return h?h+"h "+m+"m":m+"m "+(s%60)+"s"};
+const safe=n=>n.replace(/[^\w\-]+/g,"_")||"route";
+const routes=()=>load(KEY,[]);
+const DIRS=["Uttar","Uttar-purv","Purv","Dakshin-purv","Dakshin","Dakshin-paschim","Paschim","Uttar-paschim"];
+const openMaps=p=>{const u="https://www.google.com/maps/dir/?api=1&destination="+p[0]+","+p[1]+"&travelmode=walking";if(NAT)location.href=u;else window.open(u,"_blank","noopener")};
+const elapsed=()=>S.ms+(S.on&&!S.paused?Date.now()-S.seg:0);
+function dist(a,b,c,d){const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742000*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
+function bear(a,b){const r=Math.PI/180,dl=(b[1]-a[1])*r,y=Math.sin(dl)*Math.cos(b[0]*r),x=Math.cos(a[0]*r)*Math.sin(b[0]*r)-Math.sin(a[0]*r)*Math.cos(b[0]*r)*Math.cos(dl);return(Math.atan2(y,x)/r+360)%360}
+// Douglas-Peucker: returns indices of kept points
+function dp(p,tol){const n=p.length;if(n<3)return p.map((_,i)=>i);const k=111320,c=Math.cos(p[0][0]*Math.PI/180),xy=p.map(a=>[a[1]*k*c,a[0]*k]),keep=new Uint8Array(n),st=[[0,n-1]];keep[0]=keep[n-1]=1;
+ while(st.length){const[a,b]=st.pop(),dx=xy[b][0]-xy[a][0],dy=xy[b][1]-xy[a][1],l=dx*dx+dy*dy;let m=-1,id=-1;
+  for(let i=a+1;i<b;i++){let t=l?((xy[i][0]-xy[a][0])*dx+(xy[i][1]-xy[a][1])*dy)/l:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(xy[i][0]-xy[a][0]-t*dx,xy[i][1]-xy[a][1]-t*dy);if(d>m){m=d;id=i}}
+  if(m>tol){keep[id]=1;st.push([a,id],[id,b])}}
+ return[...keep].flatMap((v,i)=>v?[i]:[])}
+// nearest point on path: distance from path + distance travelled along path
+function snap(path,cum,lat,lng){const k=111320,c=Math.cos(lat*Math.PI/180);let best={d:1e9,along:0,p:path[0]};
+ for(let i=0;i<path.length-1;i++){const ax=(path[i][1]-lng)*k*c,ay=(path[i][0]-lat)*k,dx=(path[i+1][1]-lng)*k*c-ax,dy=(path[i+1][0]-lat)*k-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/l)):0,d=Math.hypot(ax+t*dx,ay+t*dy);
+  if(d<best.d)best={d,along:cum[i]+t*Math.sqrt(l),p:[path[i][0]+t*(path[i+1][0]-path[i][0]),path[i][1]+t*(path[i+1][1]-path[i][1])]}}
+ return best}
+
+let tt;
+function toast(m,undo){const e=$("toast");e.textContent=undo?m+" — Undo":m;e.onclick=undo?()=>{undo();e.classList.remove("show")}:null;e.style.pointerEvents=undo?"auto":"none";e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),undo?6000:2800)}
+function msg(t,c){const e=$("msg");if(!t){e.className="msg";return}e.textContent=t;e.className="msg show "+(c||"")}
+function speak(m){if(!cfg.voice)return;if("vibrate"in navigator)navigator.vibrate([200,80,200]);try{if("speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(m);u.lang="en-IN";speechSynthesis.speak(u)}}catch{}}
+function dlg(o){$("d-t").textContent=o.title;$("d-p").textContent=o.text||"";const i=$("d-i"),b=$("d-b");i.classList.toggle("hidden",!o.input);i.value=o.val||"";i.placeholder=o.ph||"";b.innerHTML="";
+ o.btns.forEach(([l,c,f])=>{const x=document.createElement("button");x.className="mb "+c;x.textContent=l;x.onclick=()=>{$("dlg").classList.remove("open");f&&f(i.value.trim())};b.append(x)});
+ i.onkeydown=e=>{if(e.key==="Enter")b.lastChild.click()};$("dlg").classList.add("open");if(o.input)setTimeout(()=>i.focus(),100)}
+
+/* ---------- init ---------- */
+function init(){
+ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+ setupSettings();renderRoutes();backGuard();
+ if(!window.L){msg("Map library load nahi hui. Internet on karke ek baar page reload karo. Saved routes aur backup abhi bhi chalenge.","warn");return}
+ S.map=L.map("map",{zoomControl:false}).setView([22.3039,70.8022],18);setStyle(0);S.map.on("dragstart",()=>S.auto=false);
+ compass();controls();gps();applyHU();checkDraft();
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(S.on||S.btOn)wakeReq()}else saveDraft()});
+ if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}
+function setStyle(i){S.sty=i;if(S.tile)S.map.removeLayer(S.tile);S.tile=L.tileLayer(MAPS[i].u,MAPS[i].o).addTo(S.map);$("btn-layer").textContent=MAPS[i].l}
+function switchTab(id){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));document.querySelectorAll(".tab").forEach(p=>p.classList.toggle("active",p.id===id));
+ if(id==="tab-tracker"&&S.map)setTimeout(()=>S.map.invalidateSize(),120);if(id==="tab-saved")renderRoutes()}
+function controls(){
+ $("btn-layer").onclick=()=>{setStyle((S.sty+1)%MAPS.length);toast("Map: "+MAPS[S.sty].l)};
+ $("btn-center").onclick=()=>{S.auto=true;S.pos?S.map.setView([S.pos.lat,S.pos.lng],18,{animate:true}):toast("GPS fix ka wait karo...")};
+ $("btn-hu").onclick=()=>{cfg.hu=!cfg.hu;store(SET,cfg);applyHU()};
+ $("btn-share").onclick=async()=>{if(!S.pos){toast("GPS fix ka wait karo...");return}const u="https://maps.google.com/?q="+S.pos.lat+","+S.pos.lng;
+  try{if(navigator.share)await navigator.share({title:"Meri location",text:"Meri location: "+u});else{await navigator.clipboard.writeText(u);toast("Location link copy ho gaya")}}catch{}};
+ $("btn-maps").onclick=()=>S.B&&S.B.near&&openMaps(S.B.near);
+ $("b-start").onclick=startRec;$("b-stop").onclick=stopRec;$("b-pause").onclick=togglePause;$("b-pin").onclick=addWp;
+ $("b-ret").onclick=()=>startBt(S.coords,S.wps,true);$("b-exit").onclick=()=>exitBt(true);
+ $("q").oninput=e=>{S.filter=e.target.value;renderRoutes()};$("sort").onchange=e=>{S.sort=e.target.value;renderRoutes()};
+ $("list").onclick=routeAction}
+function setupSettings(){
+ const m={"o-voice":"voice","o-low":"low","o-hu":"hu"};
+ for(const id in m){const e=$(id);e.checked=cfg[m[id]];e.onchange=()=>{cfg[m[id]]=e.checked;store(SET,cfg);if(id==="o-low"&&S.map)gps();if(id==="o-hu"&&S.map)applyHU()}}
+ $("o-export").onclick=()=>{const a=routes();if(!a.length){toast("Abhi koi route saved nahi hai.");return}dl("galitrack_backup.json",JSON.stringify(a),"application/json")};
+ $("o-import").onchange=e=>{[...e.target.files].forEach(importFile);e.target.value=""}}
+function applyHU(){const m=$("map");m.classList.toggle("hu",cfg.hu);if(!cfg.hu)m.style.transform="";$("btn-hu").textContent=cfg.hu?"🧭 Heading Up":"⬆️ North Up";$("o-hu").checked=cfg.hu;lh=0;setHead(S.head);setTimeout(()=>S.map.invalidateSize(),60)}
+
+/* ---------- back button guard ---------- */
+function backAsk(exit){
+ if($("dlg").classList.contains("open")){$("dlg").classList.remove("open");return}
+ if(!$("tab-tracker").classList.contains("active")){switchTab("tab-tracker");return}
+ dlg({title:"App band karein?",text:S.on?"Recording chal rahi hai. Draft save rahega, wapas khologe to resume kar sakte ho.":"Kya aap app band karna chahte ho?",btns:[["Nahi","",()=>{}],["Haan, band karo","s",()=>{saveDraft();if(NAT)stopGps();exit()}]]})}
+function backGuard(){const A=PL("App");
+ if(NAT&&A&&A.addListener){A.addListener("backButton",()=>backAsk(()=>A.exitApp()));return}
+ let out=false;history.pushState({g:1},"");
+ addEventListener("popstate",()=>{
+  if(out){out=false;history.back();try{window.close()}catch{}setTimeout(()=>{if(document.visibilityState==="visible"){history.pushState({g:1},"");toast("Browser ne band nahi kiya. Tab ya recents se band karo.")}},700);return}
+  history.pushState({g:1},"");backAsk(()=>{out=true;history.back()})})}
+
+/* ---------- GPS & compass ---------- */
+const bgWanted=()=>(S.on&&!S.paused)||S.btOn;
+function stopGps(){S.gid++;const B=PL("BackgroundGeolocation");if(S.watch!=null){if(NAT&&B)B.removeWatcher({id:S.watch}).catch(()=>{});else if(navigator.geolocation)navigator.geolocation.clearWatch(S.watch)}S.watch=null}
+function gps(){const B=PL("BackgroundGeolocation");stopGps();const id=S.gid;S.gbg=bgWanted();
+ if(NAT&&B){const o={requestPermissions:true,stale:false,distanceFilter:cfg.low?10:0};
+  if(S.gbg){o.backgroundTitle="GaliTrack";o.backgroundMessage="Route record / backtrack chal raha hai"}
+  B.addWatcher(o,(l,e)=>{if(e){if(e.code==="NOT_AUTHORIZED")dlg({title:"Location permission chahiye",text:"Settings mein GaliTrack ko Location allow karo.",btns:[["Baad mein","",()=>{}],["Settings kholo","s",()=>B.openSettings()]]});return}
+   onPos({coords:{latitude:l.latitude,longitude:l.longitude,accuracy:l.accuracy,speed:l.speed,heading:l.bearing},timestamp:l.time})}).then(w=>{if(id===S.gid)S.watch=w;else B.removeWatcher({id:w}).catch(()=>{})});return}
+ if(!navigator.geolocation){toast("Is device mein GPS support nahi hai.");return}
+ S.watch=navigator.geolocation.watchPosition(onPos,e=>toast(e.code===1?"Location permission band hai. GPS allow karo.":"Strong GPS signal ka wait..."),{enableHighAccuracy:!cfg.low,maximumAge:cfg.low?8000:0,timeout:20000})}
+function onPos(p){const c=p.coords;S.pos={lat:c.latitude,lng:c.longitude,acc:c.accuracy,speed:c.speed};
+ if(c.speed>1&&typeof c.heading==="number"&&!isNaN(c.heading))setHead(c.heading);
+ const a=Math.round(c.accuracy),e=$("s-acc");e.textContent="±"+a+" m";e.className="sv "+(a<=12?"good":a<=MAX_ACC?"warn":"bad");
+ userMarker(c.latitude,c.longitude);
+ if(S.auto)S.map.setView([c.latitude,c.longitude],Math.max(S.map.getZoom(),18),{animate:true});
+ if(S.on&&!S.paused&&!S.btOn)addPoint(c.latitude,c.longitude,c.accuracy,p.timestamp);
+ if(S.btOn)btUpdate(c.latitude,c.longitude,c.accuracy)}
+function userMarker(lat,lng){if(S.user){S.user.setLatLng([lat,lng]);return}
+ S.user=L.marker([lat,lng],{zIndexOffset:1000,icon:L.divIcon({className:"",iconSize:[44,44],iconAnchor:[22,22],html:'<div class="user"><div class="pulse"></div><div id="arrow" class="arw" style="transform:rotate('+(cfg.hu?0:S.head)+'deg)"><i></i></div><div class="dot"></div></div>'})}).addTo(S.map)}
+let lh=0;
+function setHead(d){const n=Date.now();if(n-lh<100)return;lh=n;S.head=d;const a=$("arrow");if(a)a.style.transform="rotate("+(cfg.hu?0:d)+"deg)";if(cfg.hu)$("map").style.transform="rotate("+(-d)+"deg)"}
+function compass(){const h=e=>{if(S.pos&&S.pos.speed>1)return;let d=null;
+  if(typeof e.webkitCompassHeading==="number")d=e.webkitCompassHeading;else if(typeof e.alpha==="number"&&(e.absolute||e.type==="deviceorientationabsolute"))d=(360-e.alpha)%360;
+  if(d!=null&&!isNaN(d))setHead(d)};
+ if("ondeviceorientationabsolute"in window)addEventListener("deviceorientationabsolute",h,true);else if("ondeviceorientation"in window)addEventListener("deviceorientation",h,true)}
+function askCompass(){const LN=PL("LocalNotifications");if(NAT&&LN&&!askCompass.n){askCompass.n=1;LN.requestPermissions().catch(()=>{})}const D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==="function")D.requestPermission().catch(()=>{})}
+
+/* ---------- map layer helpers ---------- */
+function flag(lat,lng){if(S.start)S.map.removeLayer(S.start);S.start=L.marker([lat,lng],{icon:L.divIcon({className:"",html:'<div class="flag">🚩</div>',iconSize:[28,28],iconAnchor:[6,26]})}).bindPopup("<b>🚩 Start Point</b>").addTo(S.map)}
+function wpMarker(w){S.wpm.push(L.marker([w.lat,w.lng],{icon:L.divIcon({className:"",html:'<div class="pin">📌</div>',iconSize:[24,24],iconAnchor:[12,22]})}).bindPopup(esc(w.text)).addTo(S.map))}
+function clearLayers(){["start","rec","bt","gl"].forEach(k=>{if(S[k]){S.map.removeLayer(S[k]);S[k]=null}});S.wpm.forEach(m=>S.map.removeLayer(m));S.wpm=[]}
+function drawRec(){clearLayers();if(!S.coords.length)return;flag(S.coords[0][0],S.coords[0][1]);S.rec=L.polyline(S.coords,LINE).addTo(S.map);S.wps.forEach(wpMarker)}
+function ui(){const rec=S.on&&!S.btOn;
+ $("b-start").classList.toggle("hidden",S.on||S.btOn);
+ ["b-stop","b-pause","b-ret","b-pin"].forEach(i=>$(i).classList.toggle("hidden",!rec));
+ $("b-exit").classList.toggle("hidden",!S.btOn);$("bt").classList.toggle("show",S.btOn);
+ $("b-pause").innerHTML=S.paused?"▶️<span>Resume</span>":"⏸️<span>Pause</span>";if(NAT&&S.map&&bgWanted()!==S.gbg)gps()}
+function stats(){const s=elapsed()/1000;$("s-dist").textContent=fmt(S.dist);$("s-spd").textContent=(s>5?S.dist/s*3.6:0).toFixed(1)+" km/h";const t=Math.floor(s);$("s-time").textContent=pad(t/60|0)+":"+pad(t%60)}
+function ticker(){clearInterval(S.tick);S.tick=setInterval(()=>{stats();const t=Math.floor(elapsed()/1000);if(S.on&&!S.paused&&!S.btOn&&!S.coords.length&&t>15&&t%20===0)toast("GPS accuracy kharab hai. Khuli jagah jaiye.")},1000)}
+
+/* ---------- recording ---------- */
+function startRec(){clearLayers();exitBt(false);
+ Object.assign(S,{on:true,paused:false,coords:[],wps:[],dist:0,ms:0,seg:Date.now(),lastT:0,auto:true});
+ askCompass();wakeReq();ticker();ui();stats();
+ if(S.pos)addPoint(S.pos.lat,S.pos.lng,S.pos.acc,Date.now());
+ toast("Recording shuru! Gali mein chalte rahiye.")}
+function addPoint(lat,lng,acc,t){
+ if(!S.coords.length){if(acc>START_ACC){msg("📡 GPS lock ho raha hai (±"+Math.round(acc)+" m). Khuli jagah rahiye...","warn");return}
+  msg("");S.coords.push([lat,lng]);S.lastT=t;flag(lat,lng);S.rec=L.polyline(S.coords,LINE).addTo(S.map);saveDraft();return}
+ if(acc>MAX_ACC)return;
+ const l=S.coords[S.coords.length-1],d=dist(l[0],l[1],lat,lng);
+ if(d<Math.min(8,Math.max(3,acc*.5)))return;
+ if(S.lastT&&t>S.lastT&&d/((t-S.lastT)/1000)>15)return;
+ S.coords.push([lat,lng]);S.dist+=d;S.lastT=t;if(S.rec)S.rec.addLatLng([lat,lng]);stats();if(S.coords.length%5===0)saveDraft()}
+function pauseNow(){if(S.on&&!S.paused){S.ms+=Date.now()-S.seg;S.paused=true;saveDraft()}}
+function togglePause(){if(!S.on)return;if(S.paused){S.paused=false;S.seg=Date.now();S.lastT=0;toast("Recording resume")}else{pauseNow();toast("Recording pause")}ui()}
+function saveDraft(){if(S.on&&S.coords.length)store(DRAFT,{c:S.coords,w:S.wps,d:S.dist,m:S.paused?S.ms:S.ms+Date.now()-S.seg})}
+function endRec(){S.on=false;S.paused=false;clearInterval(S.tick);try{localStorage.removeItem(DRAFT)}catch{}releaseWake();msg("");ui();$("s-dist").textContent="0 m";$("s-time").textContent="00:00";$("s-spd").textContent="0.0 km/h"}
+function stopRec(){
+ if(S.coords.length<2){toast("Route bahut chhota hai (kam se kam 2 GPS points chahiye).");endRec();clearLayers();return}
+ if(S.pos&&S.pos.acc<=MAX_ACC){const l=S.coords[S.coords.length-1],d=dist(l[0],l[1],S.pos.lat,S.pos.lng);if(d>=1.5){S.coords.push([S.pos.lat,S.pos.lng]);S.dist+=d}}
+ pauseNow();ui();
+ dlg({title:"Route save karein",text:"Is gali / route ko ek naam do.",input:1,ph:"e.g., Station se Hotel gali",btns:[
+  ["Discard","",()=>{endRec();clearLayers();toast("Route discard kiya.")}],["Wapas","",()=>{}],["Save","s",saveRoute]]})}
+function saveRoute(n){const now=new Date();let c=S.coords;if(c.length>300)c=dp(c,1.5).map(i=>S.coords[i]);c=c.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);
+ const r={id:""+Date.now(),name:n||"Gali Route ("+now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+")",date:now.toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}),distance:Math.round(S.dist),duration:Math.round(elapsed()/1000),coordinates:c,waypoints:S.wps};
+ const a=routes();a.unshift(r);if(!store(KEY,a))return;endRec();renderRoutes();toast('Saved "'+r.name+'"!')}
+function addWp(){if(!S.pos){toast("GPS lock hone ka wait karo.");return}
+ dlg({title:"📌 Landmark pin",text:"Yahan kya hai? (mandir, left mod, dukaan...)",input:1,ph:"e.g., Hanuman mandir",btns:[["Cancel","",()=>{}],["Pin lagao","s",t=>{const w={lat:S.pos.lat,lng:S.pos.lng,text:t||"Pin "+(S.wps.length+1)};S.wps.push(w);wpMarker(w);saveDraft();toast("📌 Pin lag gaya")}]]})}
+function restore(d){Object.assign(S,{coords:d.c,wps:d.w||[],dist:d.d,ms:d.m,on:true,paused:true,seg:Date.now(),lastT:0,auto:true});drawRec();ticker();ui();stats();wakeReq();S.map.fitBounds(S.rec.getBounds(),{padding:[50,50]})}
+function checkDraft(){const d=load(DRAFT,null);if(!d||!d.c||d.c.length<2){try{localStorage.removeItem(DRAFT)}catch{}return}
+ dlg({title:"Adhuri recording mili",text:fmt(d.d)+" • "+d.c.length+" points. Kya karna hai?",btns:[
+  ["Discard","",()=>{try{localStorage.removeItem(DRAFT)}catch{}}],["Save karo","",()=>{restore(d);stopRec()}],["Resume","s",()=>{restore(d);togglePause()}]]})}
+
+/* ---------- backtrack ---------- */
+function startBt(coords,wps,live){
+ if(!coords||coords.length<2){toast("Pehle thode kadam record karo.");return}
+ askCompass();pauseNow();clearLayers();wakeReq();
+ const path=[...coords].reverse(),cum=[0];for(let i=1;i<path.length;i++)cum[i]=cum[i-1]+dist(path[i-1][0],path[i-1][1],path[i][0],path[i][1]);
+ const ids=dp(path,6),turns=[];
+ for(let j=1;j<ids.length-1;j++){const p=path[ids[j]],d=((bear(p,path[ids[j+1]])-bear(path[ids[j-1]],p)+540)%360)-180;if(Math.abs(d)>35)turns.push({a:cum[ids[j]],r:d>0,s:Math.abs(d)>110})}
+ S.B={path,cum,total:cum[cum.length-1],turns,wps:wps||[],said:new Set(),left:false,done:false,off:false,far:false,near:null};
+ S.btOn=true;S.btLive=!!live;
+ flag(coords[0][0],coords[0][1]);S.bt=L.polyline(path,{color:"#22c55e",weight:7,opacity:.95,dashArray:"12,10",lineJoin:"round"}).addTo(S.map);S.B.wps.forEach(wpMarker);
+ S.auto=true;msg("");ui();switchTab("tab-tracker");S.map.invalidateSize();
+ if(S.pos){btUpdate(S.pos.lat,S.pos.lng,S.pos.acc);if(snap(path,cum,S.pos.lat,S.pos.lng).d>40){S.B.far=true;S.auto=false;S.map.fitBounds(L.latLngBounds([[S.pos.lat,S.pos.lng]].concat(path)),{padding:[60,60]})}else S.map.setView([S.pos.lat,S.pos.lng],18)}
+ else S.map.fitBounds(S.bt.getBounds(),{padding:[50,50]});
+ toast(live?"Recording pause hui. Hari line follow karo.":"Backtrack shuru! Hari line follow karo.");speak("Backtrack started")}
+function btUpdate(lat,lng,acc){const B=S.B;if(!B)return;
+ const s=snap(B.path,B.cum,lat,lng),rem=Math.max(0,B.total-s.along),off=s.d>Math.max(OFF,acc);
+ $("bt-dist").textContent=fmt(rem)+" baaki";
+ const i=B.turns.findIndex(x=>x.a>s.along+2);
+ if(i>=0){const T=B.turns[i],dt=T.a-s.along;$("bt-turn").textContent=(T.r?"➡️ Right":"⬅️ Left")+(T.s?" (sharp)":"")+" mod "+Math.round(dt)+" m aage";
+  if(dt<=TURN_AT&&!B.said.has("t"+i)){B.said.add("t"+i);speak((T.s?"Sharp ":"")+"turn "+(T.r?"right":"left")+" ahead")}}
+ else $("bt-turn").textContent=rem>ARRIVE?"⬆️ Seedha chalte raho":"";
+ B.wps.forEach((w,k)=>{if(!B.said.has("w"+k)&&dist(lat,lng,w.lat,w.lng)<=WP_AT){B.said.add("w"+k);toast("📌 "+w.text);speak(w.text)}});
+ const dr=DIRS[Math.round(bear([lat,lng],s.p)/45)%8];
+ if(off&&!B.off)speak("Off route. Route is "+Math.round(s.d)+" meters away");B.off=off;B.near=s.p;
+ if(B.far&&!off){B.far=false;S.auto=true;toast("✅ Route par aa gaye")}
+ $("btn-maps").classList.toggle("hidden",!off);
+ if(off){$("bt-turn").textContent="📍 Route tak "+Math.round(s.d)+" m • "+dr;const g=[[lat,lng],s.p];S.gl?S.gl.setLatLngs(g):S.gl=L.polyline(g,{color:"#f59e0b",weight:4,dashArray:"4,8"}).addTo(S.map)}else if(S.gl){S.map.removeLayer(S.gl);S.gl=null}
+ if(rem>30)B.left=true;
+ if(!B.done&&!off&&rem<=ARRIVE&&(B.left||B.total<=30)){B.done=true;msg("🎉 Aap wapas Starting Point par pahunch gaye!","ok");speak("You have reached the starting point")}
+ else if(!B.done){off?msg("⚠️ Route "+Math.round(s.d)+" m door ("+dr+"). Peeli line follow karo.","bad"):msg("")}}
+function exitBt(clear){S.btOn=false;S.btLive=false;S.B=null;msg("");$("btn-maps").classList.add("hidden");
+ if(clear){clearLayers();if(S.on)drawRec()}
+ if(!S.on)releaseWake();ui()}
+
+/* ---------- wake lock ---------- */
+async function wakeReq(){if(!("wakeLock"in navigator))return;try{S.wake=await navigator.wakeLock.request("screen")}catch{}}
+function releaseWake(){try{S.wake&&S.wake.release()}catch{}S.wake=null}
+
+/* ---------- saved routes ---------- */
+function renderRoutes(){let a=routes();const q=S.filter.toLowerCase();if(q)a=a.filter(r=>r.name.toLowerCase().includes(q));
+ a.sort(S.sort==="long"?(x,y)=>y.distance-x.distance:S.sort==="name"?(x,y)=>x.name.localeCompare(y.name):(x,y)=>(+y.id)-(+x.id));
+ $("list").innerHTML=a.length?a.map(r=>{const id=esc(r.id),n=(r.waypoints||[]).length;return`<div class="rc"><div class="rt"><div><div class="rn">${esc(r.name)}</div><div class="rm">📅 ${esc(r.date)}${r.duration?" • ⏱️ "+fmtT(r.duration):""}${n?" • 📌 "+n:""}</div></div><div class="badge">${fmt(r.distance)}</div></div>
+<div class="ra"><button class="cb" data-a="view" data-id="${id}">🗺️ Map</button><button class="cb k" data-a="bt" data-id="${id}">🔄 Backtrack</button></div>
+<div class="ra r1"><button class="cb" data-a="maps" data-id="${id}">📍 Backtrack start tak (Google Maps)</button></div>
+<div class="ra r3"><button class="cb" data-a="ren" data-id="${id}">✏️ Rename</button><button class="cb" data-a="gpx" data-id="${id}">⬇️ GPX</button><button class="cb d" data-a="del" data-id="${id}">🗑️</button></div></div>`}).join(""):
+ '<div class="empty"><div style="font-size:2.8rem">🧭</div><p><b>Koi route nahi mila.</b></p><p style="margin-top:6px">Tracker tab se record karo ya Settings se import karo.</p></div>'}
+function routeAction(e){const b=e.target.closest("button[data-a]");if(!b)return;const all=routes(),r=all.find(x=>x.id===b.dataset.id);if(!r)return;const k=b.dataset.a;
+ if(k==="view"||k==="bt"){if(S.on){toast("Pehle current recording stop/save karo.");return}
+  if(k==="bt")return startBt(r.coordinates,r.waypoints,false);
+  exitBt(false);clearLayers();S.auto=false;S.rec=L.polyline(r.coordinates,LINE).addTo(S.map);flag(r.coordinates[0][0],r.coordinates[0][1]);(r.waypoints||[]).forEach(wpMarker);
+  switchTab("tab-tracker");setTimeout(()=>S.map.fitBounds(S.rec.getBounds(),{padding:[50,50]}),150);toast("Dekh rahe ho: "+r.name)}
+ else if(k==="maps")openMaps(r.coordinates[r.coordinates.length-1]);
+ else if(k==="ren")dlg({title:"Route ka naam badlo",input:1,val:r.name,btns:[["Cancel","",()=>{}],["Save","s",n=>{if(!n)return;r.name=n;store(KEY,all);renderRoutes()}]]});
+ else if(k==="gpx")dl(safe(r.name)+".gpx",gpx(r),"application/gpx+xml");
+ else if(k==="del"){store(KEY,all.filter(x=>x.id!==r.id));renderRoutes();toast("Route delete hua",()=>{store(KEY,all);renderRoutes()})}}
+
+/* ---------- export / import ---------- */
+function gpx(r){return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GaliTrack" xmlns="http://www.topografix.com/GPX/1/1">\n'+(r.waypoints||[]).map(w=>`<wpt lat="${w.lat}" lon="${w.lng}"><name>${esc(w.text)}</name></wpt>\n`).join("")+`<trk><name>${esc(r.name)}</name><trkseg>\n`+r.coordinates.map(c=>`<trkpt lat="${c[0]}" lon="${c[1]}"/>`).join("\n")+"\n</trkseg></trk></gpx>"}
+function dl(name,text,type){
+ if(NAT&&PL("Filesystem")&&PL("Share")){PL("Filesystem").writeFile({path:name,data:text,directory:"CACHE",encoding:"utf8"}).then(r=>PL("Share").share({title:name,url:r.uri,dialogTitle:"Route save / share karo"})).catch(e=>{if(!/cancel/i.test(String(e&&e.message||e)))toast("Export nahi ho paya.")});return}
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+async function importFile(f){try{const t=await f.text();let add;
+ if(/\.gpx$/i.test(f.name)){const x=new DOMParser().parseFromString(t,"application/xml"),
+   c=[...x.querySelectorAll("trkpt")].map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon")]),
+   w=[...x.querySelectorAll("wpt")].map(p=>({lat:+p.getAttribute("lat"),lng:+p.getAttribute("lon"),text:(p.querySelector("name")||{}).textContent||"Pin"}));
+  if(c.length<2)throw 0;let d=0;for(let i=1;i<c.length;i++)d+=dist(c[i-1][0],c[i-1][1],c[i][0],c[i][1]);
+  add=[{id:""+Date.now(),name:(x.querySelector("trk > name")||{}).textContent||f.name,date:new Date().toLocaleString("en-IN"),distance:Math.round(d),duration:0,coordinates:c,waypoints:w}]}
+ else{const j=JSON.parse(t);add=(Array.isArray(j)?j:[j]).filter(r=>r&&Array.isArray(r.coordinates)&&r.coordinates.length>1).map(r=>({...r,id:String(r.id||Date.now()+Math.random())}))}
+ const a=routes(),ids=new Set(a.map(r=>r.id));add=add.filter(r=>!ids.has(r.id));store(KEY,[...add,...a]);renderRoutes();toast(add.length+" route import hue")}
+ catch{toast("File padh nahi paya (valid JSON/GPX chahiye).")}}
+
+init();
+})();
+</script>
+</body>
+</html>
