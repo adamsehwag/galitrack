@@ -26,6 +26,31 @@ jobs:
           npx cap sync android
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
           chmod +x android/gradlew
+      - name: Create app icon
+        run: |
+          pip install pillow
+          python3 - <<'EOF'
+          from PIL import Image, ImageDraw
+          src = Image.open("icon-512.png").convert("RGBA")
+          res = "android/app/src/main/res"
+          leg = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          fg = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
+          for d, s in leg.items():
+              p = f"{res}/mipmap-{d}"
+              im = src.resize((s, s), Image.LANCZOS)
+              im.save(f"{p}/ic_launcher.png")
+              m = Image.new("L", (s, s), 0)
+              ImageDraw.Draw(m).ellipse((0, 0, s - 1, s - 1), fill=255)
+              r = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+              r.paste(im, (0, 0), m)
+              r.save(f"{p}/ic_launcher_round.png")
+              S = fg[d]
+              k = int(S * 0.62)
+              c = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+              c.paste(src.resize((k, k), Image.LANCZOS), ((S - k) // 2, (S - k) // 2))
+              c.save(f"{p}/ic_launcher_foreground.png")
+          open(f"{res}/values/ic_launcher_background.xml", "w").write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0F172A</color>\n</resources>\n')
+          EOF
       - name: Use fixed signing key (so updates install over old app)
         run: |
           mkdir -p ~/.android
