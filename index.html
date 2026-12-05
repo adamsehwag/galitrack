@@ -21,7 +21,7 @@ html,body{height:100%;height:100dvh;background:var(--bg);color:var(--tx);overflo
 .hidden{display:none!important}
 #mapbox{position:absolute;inset:0;overflow:hidden;z-index:1}
 #map{position:absolute;inset:0;background:#1e293b;transition:transform .25s linear}
-#map.hu{inset:-30%}
+
 .top{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;z-index:1000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .stats{background:rgba(15,23,42,.92);backdrop-filter:blur(10px);border:1px solid var(--bd);border-radius:16px;padding:10px 8px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto}
 .sl{display:block;font-size:.66rem;color:var(--mu);font-weight:600}
@@ -233,7 +233,7 @@ function init(){
  setupSettings();renderRoutes();backGuard();
  if(!window.L){msg("The map library could not load. Connect to the internet and reload once. Saved routes and backups still work.","warn");return}
  S.map=L.map("map",{zoomControl:false}).setView([22.3039,70.8022],18);setStyle(0);S.map.on("dragstart",()=>S.auto=false);
- compass();controls();gps();applyHU();checkDraft();
+ new ResizeObserver(()=>fitMap()).observe($("mapbox"));compass();controls();gps();applyHU();checkDraft();
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(S.on||S.btOn)wakeReq()}else saveDraft()});
  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}
 function setStyle(i){S.sty=i;if(S.tile)S.map.removeLayer(S.tile);S.tile=L.tileLayer(MAPS[i].u,MAPS[i].o).addTo(S.map);$("m-style-v").textContent=MAPS[i].l;$("btn-layer").textContent=["🗺️ Street","🛰️ Satellite","🌍 OSM"][i]}
@@ -260,7 +260,11 @@ function setupSettings(){
  $("note").textContent=NAT?"Recording continues when the screen is locked (a notification is shown). Set battery usage to Unrestricted for GaliTrack. Download offline maps from the menu before travelling without network. Strict accuracy works best in open areas. Data is stored only on this phone, so back it up regularly.":"Tip: In a browser, GPS works only while the screen is on. Download offline maps from the menu before travelling without network. Data is stored only in this browser, so back it up regularly.";
  $("o-export").onclick=()=>{const a=routes();if(!a.length){toast("No saved routes to export.");return}dl("galitrack_backup.json",JSON.stringify(a),"application/json")};
  $("o-import").onchange=e=>{[...e.target.files].forEach(importFile);e.target.value=""}}
-function applyHU(){const m=$("map");m.classList.toggle("hu",cfg.hu);if(!cfg.hu)m.style.transform="";$("m-hu-v").textContent=cfg.hu?"Heading up":"North up";$("btn-hu").textContent=cfg.hu?"🧭 Heading Up":"⬆️ North Up";$("o-hu").checked=cfg.hu;lh=0;setHead(S.head);setTimeout(()=>S.map.invalidateSize(),60)}
+function fitMap(){const m=$("map"),b=$("mapbox"),W=b.clientWidth,H=b.clientHeight;if(!W||!H)return;
+ if(cfg.hu){const d=Math.ceil(Math.hypot(W,H));Object.assign(m.style,{inset:"auto",width:d+"px",height:d+"px",left:(W-d)/2+"px",top:(H-d)/2+"px"})}
+ else Object.assign(m.style,{inset:"0",width:"",height:"",left:"",top:"",transform:""});
+ if(S.map)S.map.invalidateSize()}
+function applyHU(){const m=$("map");fitMap();$("m-hu-v").textContent=cfg.hu?"Heading up":"North up";$("btn-hu").textContent=cfg.hu?"🧭 Heading Up":"⬆️ North Up";$("o-hu").checked=cfg.hu;lh=0;setHead(S.head);setTimeout(()=>S.map.invalidateSize(),60)}
 
 /* ---------- back button guard ---------- */
 function backAsk(exit){
@@ -294,7 +298,7 @@ function onPos(p){const c=p.coords;S.pos={lat:c.latitude,lng:c.longitude,acc:c.a
 function userMarker(lat,lng){if(S.user){S.user.setLatLng([lat,lng]);return}
  S.user=L.marker([lat,lng],{zIndexOffset:1000,icon:L.divIcon({className:"",iconSize:[44,44],iconAnchor:[22,22],html:'<div class="user"><div class="pulse"></div><div id="arrow" class="arw" style="transform:rotate('+(cfg.hu?0:S.head)+'deg)"><i></i></div><div class="dot"></div></div>'})}).addTo(S.map)}
 let lh=0;
-function setHead(d){const n=Date.now();if(n-lh<100)return;lh=n;S.head=d;const a=$("arrow");if(a)a.style.transform="rotate("+(cfg.hu?0:d)+"deg)";if(cfg.hu)$("map").style.transform="rotate("+(-d)+"deg)"}
+function setHead(d){const n=Date.now();if(n-lh<100)return;lh=n;S.head=d;const a=$("arrow");if(a)a.style.transform="rotate("+(cfg.hu?0:d)+"deg)";if(cfg.hu){const r0=S.rot||0;S.rot=r0+(((d-r0)%360+540)%360-180);$("map").style.transform="rotate("+(-S.rot)+"deg)"}}
 function compass(){const h=e=>{if(S.pos&&S.pos.speed>1)return;let d=null;
   if(typeof e.webkitCompassHeading==="number")d=e.webkitCompassHeading;else if(typeof e.alpha==="number"&&(e.absolute||e.type==="deviceorientationabsolute"))d=(360-e.alpha)%360;
   if(d!=null&&!isNaN(d))setHead(d)};
