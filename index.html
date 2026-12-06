@@ -92,6 +92,14 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
 .mi{display:flex;gap:14px;align-items:center;background:transparent;border:none;color:var(--tx);padding:13px 10px;border-radius:12px;font-size:.95rem;font-weight:600;text-align:left;cursor:pointer;width:100%}.mi:active{background:var(--el)}.mi i{font-style:normal;font-size:1.3rem;width:28px;text-align:center}.mi small{display:block;color:var(--mu);font-size:.74rem;font-weight:500;margin-top:2px}
 .mc p{white-space:pre-line}
 .cb.b{background:#2563eb}
+.mf{margin-top:auto;padding:14px 8px 4px;border-top:1px solid var(--bd);font-size:.78rem;color:var(--mu);text-align:center}
+.top{top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;gap:6px}
+.stats{padding:5px 6px;gap:2px;border-radius:12px}.sl{font-size:.6rem}.sv{font-size:.82rem}
+.rb{width:40px;height:40px;font-size:1.1rem}.ttl{padding:7px 12px;font-size:.92rem}.chip{padding:6px 10px;font-size:.66rem}
+.banner{padding:7px 12px;border-radius:12px}.bt-t{font-size:.62rem}.bt-d{font-size:1rem}.bt-x{font-size:.8rem;margin-top:0}
+.msg{padding:7px 10px;font-size:.78rem;border-radius:12px}.msg.ok{border-width:1px}
+.fl{bottom:84px;gap:6px}.pill{padding:8px 13px;font-size:.8rem}
+.ctl{bottom:12px}.ab{padding:9px 4px}.ab.big{padding:13px 14px;font-size:.95rem}
 </style>
 </head>
 <body>
@@ -108,7 +116,7 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
       </div>
       <div id="bt" class="banner">
         <div><div id="bt-t" class="bt-t">RETURN TO START</div><div id="bt-dist" class="bt-d">...</div><div id="bt-turn" class="bt-x"></div></div>
-        <span style="font-size:1.5rem">🚩</span>
+        <span style="font-size:1.1rem">🚩</span>
       </div>
       <div id="msg" class="msg"></div>
     </div>
@@ -171,10 +179,13 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
  <button id="m-mode" class="mi"><i>🚦</i><span>Travel mode<small id="m-mode-v"></small></span></button>
  <button id="m-set" class="mi"><i>⚙️</i><span>Settings<small>Backup, voice, GPS accuracy</small></span></button>
  <button id="m-help" class="mi"><i>❓</i><span>How to use<small>Quick guide</small></span></button>
+<div class="mf">App Created By - Sagar Ramavat</div>
 </aside></div>
 
 <script src="lib/leaflet.js"></script>
 <script>window.L||document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
+<script src="lib/leaflet-rotate.js"></script>
+<script>window.L&&!L.Map.prototype.setBearing&&document.write('<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"><\/script>')</script>
 <script>
 (()=>{"use strict";
 const $=id=>document.getElementById(id);
@@ -235,8 +246,8 @@ function init(){
  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
  setupSettings();renderRoutes();backGuard();
  if(!window.L){msg("The map library could not load. Connect to the internet and reload once. Saved routes and backups still work.","warn");return}
- S.map=L.map("map",{zoomControl:false,touchZoom:"center",scrollWheelZoom:"center",doubleClickZoom:"center"}).setView([22.3039,70.8022],18);setStyle(0);S.map.on("dragstart",()=>S.auto=false);
- new ResizeObserver(()=>fitMap()).observe($("mapbox"));compass();controls();gps();applyHU();checkDraft();
+ S.map=L.map("map",{rotate:true,touchRotate:true,bearing:0,zoomControl:false,touchZoom:"center",scrollWheelZoom:"center",doubleClickZoom:"center"}).setView([22.3039,70.8022],18);setStyle(0);S.map.on("dragstart",()=>S.auto=false);
+ S.map.on("rotate",()=>{if(!S.prog&&cfg.hu){cfg.hu=false;store(SET,cfg)}orient()});new ResizeObserver(()=>fitMap()).observe($("mapbox"));compass();controls();gps();applyHU();checkDraft();
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(S.on||S.btOn)wakeReq()}else saveDraft()});
  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}
 function setStyle(i){S.sty=i;if(S.tile)S.map.removeLayer(S.tile);S.tile=L.tileLayer(MAPS[i].u,MAPS[i].o).addTo(S.map);$("m-style-v").textContent=MAPS[i].l;$("btn-layer").textContent=["🗺️ Street","🛰️ Satellite","🌍 OSM"][i]}
@@ -247,7 +258,7 @@ function controls(){
  $("btn-center").onclick=()=>{S.auto=true;S.pos?S.map.setView([S.pos.lat,S.pos.lng],Math.max(S.map.getZoom(),mp().zoom-2),{animate:true}):toast("Waiting for a GPS fix...")};
  const cm=()=>$("menu").classList.remove("open"),mi=(id,f)=>$(id).onclick=()=>{cm();f()};
  $("btn-menu").onclick=()=>$("menu").classList.add("open");$("m-ov").onclick=cm;
- const tgHu=()=>{cfg.hu=!cfg.hu;store(SET,cfg);applyHU()};mi("m-hu",tgHu);$("btn-hu").onclick=tgHu;mi("m-style",()=>{setStyle((S.sty+1)%MAPS.length);toast("Map style: "+MAPS[S.sty].l)});mi("m-off",offlineAsk);mi("m-mode",()=>{const k=Object.keys(M);setMode(k[(k.indexOf(cfg.mode)+1)%k.length])});mi("m-set",()=>switchTab("tab-set"));mi("m-help",help);mi("m-share",shareLoc);
+ const tgHu=()=>{if(!canRot()){toast("Map rotation is not available.");return}if(!cfg.hu&&absB()>1){S.prog=1;S.map.setBearing(0);S.prog=0;orient();return}cfg.hu=!cfg.hu;store(SET,cfg);applyHU()};mi("m-hu",tgHu);$("btn-hu").onclick=tgHu;mi("m-style",()=>{setStyle((S.sty+1)%MAPS.length);toast("Map style: "+MAPS[S.sty].l)});mi("m-off",offlineAsk);mi("m-mode",()=>{const k=Object.keys(M);setMode(k[(k.indexOf(cfg.mode)+1)%k.length])});mi("m-set",()=>switchTab("tab-set"));mi("m-help",help);mi("m-share",shareLoc);
  
  $("btn-maps").onclick=()=>S.B&&S.B.near&&openMaps(S.B.near);
  
@@ -264,11 +275,12 @@ function setupSettings(){
  $("note").textContent=NAT?"Recording continues when the screen is locked (a notification is shown). Set battery usage to Unrestricted for GaliTrack. Download offline maps from the menu before travelling without network. Strict accuracy works best in open areas. Data is stored only on this phone, so back it up regularly.":"Tip: In a browser, GPS works only while the screen is on. Download offline maps from the menu before travelling without network. Data is stored only in this browser, so back it up regularly.";
  $("o-export").onclick=()=>{const a=routes();if(!a.length){toast("No saved routes to export.");return}dl("galitrack_backup.json",JSON.stringify(a),"application/json")};
  $("o-import").onchange=e=>{[...e.target.files].forEach(importFile);e.target.value=""}}
-function fitMap(){const m=$("map"),b=$("mapbox"),W=b.clientWidth,H=b.clientHeight;if(!W||!H)return;
- if(cfg.hu){const d=Math.ceil(Math.hypot(W,H));Object.assign(m.style,{inset:"auto",width:d+"px",height:d+"px",left:(W-d)/2+"px",top:(H-d)/2+"px"})}
- else Object.assign(m.style,{inset:"0",width:"",height:"",left:"",top:"",transform:""});
- if(S.map)S.map.invalidateSize()}
-function applyHU(){const m=$("map");fitMap();$("m-hu-v").textContent=cfg.hu?"Heading up":"North up";$("btn-hu").textContent=cfg.hu?"🧭 Heading Up":"⬆️ North Up";$("o-hu").checked=cfg.hu;lh=0;setHead(S.head);setTimeout(()=>S.map.invalidateSize(),60)}
+function fitMap(){if(S.map)S.map.invalidateSize()}
+const canRot=()=>!!(S.map&&S.map.setBearing);
+const absB=()=>canRot()?Math.abs(((S.map.getBearing()+180)%360)-180):0;
+function rotArrow(){const a=$("arrow");if(a)a.style.transform="rotate("+((S.head+(canRot()?S.map.getBearing():0))%360)+"deg)"}
+function orient(){const b=absB()>1,t=cfg.hu?"Heading Up":b?"Reset North":"North Up";$("btn-hu").textContent=(cfg.hu||b?"🧭 ":"⬆️ ")+t;$("m-hu-v").textContent=cfg.hu?"Heading up":b?"Rotated (tap to reset)":"North up";$("o-hu").checked=cfg.hu;rotArrow()}
+function applyHU(){if(canRot()){if(cfg.hu){lh=0;setHead(S.head,1)}else{S.prog=1;S.map.setBearing(0);S.prog=0}}orient()}
 
 /* ---------- back button guard ---------- */
 function backAsk(exit){
@@ -302,7 +314,9 @@ function onPos(p){const c=p.coords;S.pos={lat:c.latitude,lng:c.longitude,acc:c.a
 function userMarker(lat,lng){if(S.user){S.user.setLatLng([lat,lng]);return}
  S.user=L.marker([lat,lng],{zIndexOffset:1000,icon:L.divIcon({className:"",iconSize:[44,44],iconAnchor:[22,22],html:'<div class="user"><div class="pulse"></div><div id="arrow" class="arw" style="transform:rotate('+(cfg.hu?0:S.head)+'deg)"><i></i></div><div class="dot"></div></div>'})}).addTo(S.map)}
 let lh=0;
-function setHead(d){const n=Date.now();if(n-lh<100)return;lh=n;S.head=d;const a=$("arrow");if(a)a.style.transform="rotate("+(cfg.hu?0:d)+"deg)";if(cfg.hu){const r0=S.rot||0;S.rot=r0+(((d-r0)%360+540)%360-180);$("map").style.transform="rotate("+(-S.rot)+"deg)"}}
+function setHead(d,f){const n=Date.now();if(n-lh<100)return;lh=n;S.head=d;
+ if(cfg.hu&&canRot()){const b0=S.map.getBearing(),t=(360-d)%360;S.prog=1;S.map.setBearing(b0+(((t-b0)%360+540)%360-180)*(f||.5));S.prog=0}
+ rotArrow()}
 function compass(){const h=e=>{if(S.pos&&S.pos.speed>1)return;let d=null;
   if(typeof e.webkitCompassHeading==="number")d=e.webkitCompassHeading;else if(typeof e.alpha==="number"&&(e.absolute||e.type==="deviceorientationabsolute"))d=(360-e.alpha)%360;
   if(d!=null&&!isNaN(d))setHead(d)};
@@ -408,7 +422,7 @@ async function offlineSave(km){const c=S.map.getCenter(),dy=km/2/111.32,dx=km/2/
 
 async function shareLoc(){if(!S.pos){toast("Waiting for a GPS fix...");return}const u="https://maps.google.com/?q="+S.pos.lat+","+S.pos.lng;
  try{if(navigator.share)await navigator.share({title:"My location",text:"My location: "+u});else{await navigator.clipboard.writeText(u);toast("Location link copied")}}catch{}}
-function help(){dlg({title:"How to use GaliTrack",text:"1. Tap Start Recording and walk. Use Pin to mark landmarks.\n2. Tap Stop & Save to name and store the route.\n3. Open Saved and tap Follow route (start to end) or Backtrack (end to start) for guidance with turn alerts.\n4. Use the menu to download offline maps and share your location.",btns:[["Got it","s",()=>{}]]})}
+function help(){dlg({title:"How to use GaliTrack",text:"1. Tap Start Recording and walk. Use Pin to mark landmarks.\n2. Tap Stop & Save to name and store the route.\n3. Open Saved and tap Follow route (start to end) or Backtrack (end to start) for guidance with turn alerts.\n4. Pinch to zoom and twist two fingers to rotate the map. Use the menu to download offline maps and share your location.",btns:[["Got it","s",()=>{}]]})}
 
 /* ---------- wake lock ---------- */
 async function wakeReq(){if(!("wakeLock"in navigator))return;try{S.wake=await navigator.wakeLock.request("screen")}catch{}}
