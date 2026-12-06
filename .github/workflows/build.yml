@@ -20,6 +20,7 @@ jobs:
           mkdir -p www/lib
           cp index.html sw.js manifest.json icon-192.png icon-512.png www/
           cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css www/lib/
+          cp node_modules/leaflet-rotate/dist/leaflet-rotate.js www/lib/
       - name: Create Android project
         run: |
           npx cap add android
