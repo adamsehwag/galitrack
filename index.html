@@ -91,6 +91,7 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
 .mh{display:flex;gap:12px;align-items:center;padding:4px 8px 16px;border-bottom:1px solid var(--bd);margin-bottom:8px}.logo{font-size:1.6rem;background:var(--bg);border-radius:12px;width:46px;height:46px;display:flex;align-items:center;justify-content:center}.mt{font-weight:800;font-size:1.1rem}.ms{font-size:.75rem;color:var(--mu)}
 .mi{display:flex;gap:14px;align-items:center;background:transparent;border:none;color:var(--tx);padding:13px 10px;border-radius:12px;font-size:.95rem;font-weight:600;text-align:left;cursor:pointer;width:100%}.mi:active{background:var(--el)}.mi i{font-style:normal;font-size:1.3rem;width:28px;text-align:center}.mi small{display:block;color:var(--mu);font-size:.74rem;font-weight:500;margin-top:2px}
 .mc p{white-space:pre-line}
+.cb.b{background:#2563eb}
 </style>
 </head>
 <body>
@@ -106,13 +107,15 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
         <div><span class="sl">GPS</span><span id="s-acc" class="sv">-- m</span></div>
       </div>
       <div id="bt" class="banner">
-        <div><div class="bt-t">RETURN TO START</div><div id="bt-dist" class="bt-d">...</div><div id="bt-turn" class="bt-x"></div></div>
+        <div><div id="bt-t" class="bt-t">RETURN TO START</div><div id="bt-dist" class="bt-d">...</div><div id="bt-turn" class="bt-x"></div></div>
         <span style="font-size:1.5rem">🚩</span>
       </div>
       <div id="msg" class="msg"></div>
     </div>
     <div class="fl">
       <button id="btn-maps" class="pill hidden">🧭 Directions to route</button>
+      <button id="btn-zin" class="rb" aria-label="Zoom in">+</button>
+      <button id="btn-zout" class="rb" aria-label="Zoom out">−</button>
       <button id="btn-layer" class="pill" aria-label="Change map style">🗺️ Street</button>
       <button id="btn-hu" class="pill" aria-label="Change map orientation">⬆️ North Up</button>
       <button id="btn-center" class="pill" aria-label="Center on my location">📍 My Location</button>
@@ -123,7 +126,7 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
       <button id="b-pause" class="ab hidden">⏸️<span>Pause</span></button>
       <button id="b-pin" class="ab hidden">📌<span>Pin</span></button>
       <button id="b-ret" class="ab back hidden">🔄<span>Return</span></button>
-      <button id="b-exit" class="ab big hidden">✖️ Exit Backtrack</button>
+      <button id="b-exit" class="ab big hidden">✖ Stop Navigation</button>
     </div>
   </section>
 
@@ -214,9 +217,9 @@ function dp(p,tol){const n=p.length;if(n<3)return p.map((_,i)=>i);const k=111320
   if(m>tol){keep[id]=1;st.push([a,id],[id,b])}}
  return[...keep].flatMap((v,i)=>v?[i]:[])}
 // nearest point on path: distance from path + distance travelled along path
-function snap(path,cum,lat,lng){const k=111320,c=Math.cos(lat*Math.PI/180);let best={d:1e9,along:0,p:path[0]};
- for(let i=0;i<path.length-1;i++){const ax=(path[i][1]-lng)*k*c,ay=(path[i][0]-lat)*k,dx=(path[i+1][1]-lng)*k*c-ax,dy=(path[i+1][0]-lat)*k-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/l)):0,d=Math.hypot(ax+t*dx,ay+t*dy);
-  if(d<best.d)best={d,along:cum[i]+t*Math.sqrt(l),p:[path[i][0]+t*(path[i+1][0]-path[i][0]),path[i][1]+t*(path[i+1][1]-path[i][1])]}}
+function snap(path,cum,lat,lng,lo=0,hi=1e9){const k=111320,c=Math.cos(lat*Math.PI/180);let best={d:1e9,along:0,i:lo,p:path[Math.min(lo,path.length-1)]};
+ for(let i=lo;i<Math.min(hi,path.length-1);i++){const ax=(path[i][1]-lng)*k*c,ay=(path[i][0]-lat)*k,dx=(path[i+1][1]-lng)*k*c-ax,dy=(path[i+1][0]-lat)*k-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/l)):0,d=Math.hypot(ax+t*dx,ay+t*dy);
+  if(d<best.d)best={d,along:cum[i]+t*Math.sqrt(l),i,p:[path[i][0]+t*(path[i+1][0]-path[i][0]),path[i][1]+t*(path[i+1][1]-path[i][1])]}}
  return best}
 
 let tt;
@@ -232,7 +235,7 @@ function init(){
  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
  setupSettings();renderRoutes();backGuard();
  if(!window.L){msg("The map library could not load. Connect to the internet and reload once. Saved routes and backups still work.","warn");return}
- S.map=L.map("map",{zoomControl:false}).setView([22.3039,70.8022],18);setStyle(0);S.map.on("dragstart",()=>S.auto=false);
+ S.map=L.map("map",{zoomControl:false,touchZoom:"center",scrollWheelZoom:"center",doubleClickZoom:"center"}).setView([22.3039,70.8022],18);setStyle(0);S.map.on("dragstart",()=>S.auto=false);
  new ResizeObserver(()=>fitMap()).observe($("mapbox"));compass();controls();gps();applyHU();checkDraft();
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(S.on||S.btOn)wakeReq()}else saveDraft()});
  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}
@@ -241,13 +244,14 @@ function switchTab(id){document.querySelectorAll("nav button").forEach(b=>b.clas
  if(id==="tab-tracker"&&S.map)setTimeout(()=>S.map.invalidateSize(),120);if(id==="tab-saved")renderRoutes()}
 function controls(){
  $("btn-layer").onclick=()=>{setStyle((S.sty+1)%MAPS.length);toast("Map: "+MAPS[S.sty].l)};
- $("btn-center").onclick=()=>{S.auto=true;S.pos?S.map.setView([S.pos.lat,S.pos.lng],18,{animate:true}):toast("Waiting for a GPS fix...")};
+ $("btn-center").onclick=()=>{S.auto=true;S.pos?S.map.setView([S.pos.lat,S.pos.lng],Math.max(S.map.getZoom(),mp().zoom-2),{animate:true}):toast("Waiting for a GPS fix...")};
  const cm=()=>$("menu").classList.remove("open"),mi=(id,f)=>$(id).onclick=()=>{cm();f()};
  $("btn-menu").onclick=()=>$("menu").classList.add("open");$("m-ov").onclick=cm;
  const tgHu=()=>{cfg.hu=!cfg.hu;store(SET,cfg);applyHU()};mi("m-hu",tgHu);$("btn-hu").onclick=tgHu;mi("m-style",()=>{setStyle((S.sty+1)%MAPS.length);toast("Map style: "+MAPS[S.sty].l)});mi("m-off",offlineAsk);mi("m-mode",()=>{const k=Object.keys(M);setMode(k[(k.indexOf(cfg.mode)+1)%k.length])});mi("m-set",()=>switchTab("tab-set"));mi("m-help",help);mi("m-share",shareLoc);
  
  $("btn-maps").onclick=()=>S.B&&S.B.near&&openMaps(S.B.near);
  
+ $("btn-zin").onclick=()=>S.map.zoomIn();$("btn-zout").onclick=()=>S.map.zoomOut();
  $("b-start").onclick=startRec;$("b-stop").onclick=stopRec;$("b-pause").onclick=togglePause;$("b-pin").onclick=addWp;
  $("b-ret").onclick=()=>startBt(S.coords,S.wps,true);$("b-exit").onclick=()=>exitBt(true);
  $("q").oninput=e=>{S.filter=e.target.value;renderRoutes()};$("sort").onchange=e=>{S.sort=e.target.value;renderRoutes()};
@@ -292,7 +296,7 @@ function onPos(p){const c=p.coords;S.pos={lat:c.latitude,lng:c.longitude,acc:c.a
  if(c.speed>1&&typeof c.heading==="number"&&!isNaN(c.heading))setHead(c.heading);
  const a=Math.round(c.accuracy),e=$("s-acc");e.textContent="±"+a+" m";e.className="sv "+(a<=12?"good":a<=maxAcc()?"warn":"bad");
  userMarker(c.latitude,c.longitude);
- if(S.auto)S.map.setView([c.latitude,c.longitude],Math.max(S.map.getZoom(),mp().zoom),{animate:true});
+ if(S.auto)S.map.setView([c.latitude,c.longitude],S.map.getZoom(),{animate:true});
  if(S.on&&!S.paused&&!S.btOn)addPoint(c.latitude,c.longitude,c.accuracy,p.timestamp);
  if(S.btOn)btUpdate(c.latitude,c.longitude,c.accuracy)}
 function userMarker(lat,lng){if(S.user){S.user.setLatLng([lat,lng]);return}
@@ -308,12 +312,12 @@ function askCompass(){const LN=PL("LocalNotifications");if(NAT&&LN&&!askCompass.
 /* ---------- map layer helpers ---------- */
 function flag(lat,lng){if(S.start)S.map.removeLayer(S.start);S.start=L.marker([lat,lng],{icon:L.divIcon({className:"",html:'<div class="flag">🚩</div>',iconSize:[28,28],iconAnchor:[6,26]})}).bindPopup("<b>🚩 Start Point</b>").addTo(S.map)}
 function wpMarker(w){S.wpm.push(L.marker([w.lat,w.lng],{icon:L.divIcon({className:"",html:'<div class="pin">📌</div>',iconSize:[24,24],iconAnchor:[12,22]})}).bindPopup(esc(w.text)).addTo(S.map))}
-function clearLayers(){["start","rec","bt","gl"].forEach(k=>{if(S[k]){S.map.removeLayer(S[k]);S[k]=null}});S.wpm.forEach(m=>S.map.removeLayer(m));S.wpm=[]}
+function clearLayers(){["start","rec","bt","gl","dn"].forEach(k=>{if(S[k]){S.map.removeLayer(S[k]);S[k]=null}});S.wpm.forEach(m=>S.map.removeLayer(m));S.wpm=[]}
 function drawRec(){clearLayers();if(!S.coords.length)return;flag(S.coords[0][0],S.coords[0][1]);S.rec=L.polyline(S.coords,LINE).addTo(S.map);S.wps.forEach(wpMarker)}
 function ui(){const rec=S.on&&!S.btOn;
  $("b-start").classList.toggle("hidden",S.on||S.btOn);
  ["b-stop","b-pause","b-ret","b-pin"].forEach(i=>$(i).classList.toggle("hidden",!rec));
- $("b-exit").classList.toggle("hidden",!S.btOn);$("bt").classList.toggle("show",S.btOn);const ch=$("chip");ch.className="chip "+(S.btOn?"bt":S.on?(S.paused?"pau":"rec"):"");ch.textContent=S.btOn?"BACKTRACKING":S.on?(S.paused?"PAUSED":"● RECORDING"):"READY";
+ $("b-exit").classList.toggle("hidden",!S.btOn);$("bt").classList.toggle("show",S.btOn);const ch=$("chip");ch.className="chip "+(S.btOn?"bt":S.on?(S.paused?"pau":"rec"):"");ch.textContent=S.btOn?(S.B&&S.B.fwd?"FOLLOWING":"BACKTRACKING"):S.on?(S.paused?"PAUSED":"● RECORDING"):"READY";
  $("b-pause").innerHTML=S.paused?"▶️<span>Resume</span>":"⏸️<span>Pause</span>";if(NAT&&S.map&&bgWanted()!==S.gbg)gps()}
 function stats(){const s=elapsed()/1000;$("s-dist").textContent=fmt(S.dist);$("s-spd").textContent=(s>5?S.dist/s*3.6:0).toFixed(1)+" km/h";const t=Math.floor(s);$("s-time").textContent=pad(t/60|0)+":"+pad(t%60)}
 function ticker(){clearInterval(S.tick);S.tick=setInterval(()=>{stats();const t=Math.floor(elapsed()/1000);if(S.on&&!S.paused&&!S.btOn&&!S.coords.length&&t>15&&t%20===0)toast("Poor GPS accuracy. Move to an open area.")},1000)}
@@ -353,21 +357,25 @@ function checkDraft(){const d=load(DRAFT,null);if(!d||!d.c||d.c.length<2){try{lo
   ["Discard","",()=>{try{localStorage.removeItem(DRAFT)}catch{}}],["Save","",()=>{restore(d);stopRec()}],["Resume","s",()=>{restore(d);togglePause()}]]})}
 
 /* ---------- backtrack ---------- */
-function startBt(coords,wps,live){
+function startBt(coords,wps,live,fwd,lock){
  if(!coords||coords.length<2){toast("Record a few steps first.");return}
  askCompass();pauseNow();clearLayers();wakeReq();
- const path=[...coords].reverse(),cum=[0];for(let i=1;i<path.length;i++)cum[i]=cum[i-1]+dist(path[i-1][0],path[i-1][1],path[i][0],path[i][1]);
+ const path=fwd?[...coords]:[...coords].reverse(),cum=[0];for(let i=1;i<path.length;i++)cum[i]=cum[i-1]+dist(path[i-1][0],path[i-1][1],path[i][0],path[i][1]);
  const ids=dp(path,mp().dp),turns=[];
  for(let j=1;j<ids.length-1;j++){const p=path[ids[j]],d=((bear(p,path[ids[j+1]])-bear(path[ids[j-1]],p)+540)%360)-180;if(Math.abs(d)>35)turns.push({a:cum[ids[j]],r:d>0,s:Math.abs(d)>110})}
- S.B={path,cum,total:cum[cum.length-1],turns,wps:wps||[],said:new Set(),left:false,done:false,off:false,far:false,near:null};
- S.btOn=true;S.btLive=!!live;
- flag(coords[0][0],coords[0][1]);S.bt=L.polyline(path,{color:"#22c55e",weight:7,opacity:.95,dashArray:"12,10",lineJoin:"round"}).addTo(S.map);S.B.wps.forEach(wpMarker);
+ S.B={path,cum,total:cum[cum.length-1],turns,wps:wps||[],said:new Set(),left:false,done:false,off:false,far:false,near:null,fwd:!!fwd,lock:!!lock,i:0,di:-1,d:0};
+ S.btOn=true;S.btLive=!!live;$("bt-t").textContent=fwd?"FOLLOWING ROUTE":"RETURN TO START";
+ const dest=path[path.length-1];flag(dest[0],dest[1]);S.bt=L.polyline(path,{color:"#22c55e",weight:7,opacity:.95,dashArray:"12,10",lineJoin:"round"}).addTo(S.map);S.B.wps.forEach(wpMarker);S.dn=L.polyline([],{color:"#64748b",weight:7,opacity:.85}).addTo(S.map);
  S.auto=true;msg("");ui();switchTab("tab-tracker");S.map.invalidateSize();
- if(S.pos){btUpdate(S.pos.lat,S.pos.lng,S.pos.acc);if(snap(path,cum,S.pos.lat,S.pos.lng).d>mp().off*1.6){S.B.far=true;S.auto=false;S.map.fitBounds(L.latLngBounds([[S.pos.lat,S.pos.lng]].concat(path)),{padding:[60,60]})}else S.map.setView([S.pos.lat,S.pos.lng],18)}
+ if(S.pos){btUpdate(S.pos.lat,S.pos.lng,S.pos.acc);if(S.B.d>mp().off*1.6){S.B.far=true;S.auto=false;S.map.fitBounds(L.latLngBounds([[S.pos.lat,S.pos.lng]].concat(path)),{padding:[60,60]})}else S.map.setView([S.pos.lat,S.pos.lng],mp().zoom)}
  else S.map.fitBounds(S.bt.getBounds(),{padding:[50,50]});
- toast(live?"Recording paused. Follow the green line.":"Backtrack started. Follow the green line.");speak("Backtrack started");if(cfg.mode!=="walk")setTimeout(()=>toast("Note: backtrack ignores one-way streets and traffic rules."),3000)}
+ toast(live?"Recording paused. Follow the green line.":(fwd?"Following route. ":"Backtrack started. ")+"Follow the green line.");speak(fwd?"Following route":"Backtrack started");if(cfg.mode!=="walk")setTimeout(()=>toast("Note: guidance follows your recorded path and ignores one-way streets and traffic rules."),3000)}
 function btUpdate(lat,lng,acc){const B=S.B;if(!B)return;
- const s=snap(B.path,B.cum,lat,lng),rem=Math.max(0,B.total-s.along),off=s.d>Math.max(mp().off,acc);
+ const th=Math.max(mp().off,acc),lo=Math.max(0,Math.min(B.i,B.path.length-2)-5);let s=snap(B.path,B.cum,lat,lng,lo,B.i+80);
+ if(!B.lock&&s.d>th){const g=snap(B.path,B.cum,lat,lng);if(g.d<s.d)s=g}
+ const rem=Math.max(0,B.total-s.along),off=s.d>th;B.d=s.d;
+ if(!off||!B.lock)B.i=s.i;
+ if(!off&&s.i!==B.di&&S.dn){B.di=s.i;S.dn.setLatLngs(B.path.slice(0,s.i+1).concat([s.p]))}
  $("bt-dist").textContent=fmt(rem)+" remaining";
  const i=B.turns.findIndex(x=>x.a>s.along+2);
  if(i>=0){const T=B.turns[i],dt=T.a-s.along;$("bt-turn").textContent=(T.r?"Turn right":"Turn left")+(T.s?" (sharp)":"")+" in "+Math.round(dt)+" m";
@@ -380,7 +388,7 @@ function btUpdate(lat,lng,acc){const B=S.B;if(!B)return;
  $("btn-maps").classList.toggle("hidden",!off);
  if(off){$("bt-turn").textContent="Route is "+Math.round(s.d)+" m away, toward "+dr;const g=[[lat,lng],s.p];S.gl?S.gl.setLatLngs(g):S.gl=L.polyline(g,{color:"#f59e0b",weight:4,dashArray:"4,8"}).addTo(S.map)}else if(S.gl){S.map.removeLayer(S.gl);S.gl=null}
  if(rem>mp().arr*2)B.left=true;
- if(!B.done&&!off&&rem<=mp().arr&&(B.left||B.total<=mp().arr*2)){B.done=true;msg("You have reached the starting point.","ok");speak("You have reached the starting point")}
+ if(!B.done&&!off&&rem<=mp().arr&&(B.left||B.total<=mp().arr*2)){B.done=true;const en=B.fwd?"the end of the route":"the starting point";msg("You have reached "+en+".","ok");speak("You have reached "+en)}
  else if(!B.done){off?msg("Off route by "+Math.round(s.d)+" m (toward "+dr+"). Follow the orange line.","bad"):msg("")}}
 function exitBt(clear){S.btOn=false;S.btLive=false;S.B=null;msg("");$("btn-maps").classList.add("hidden");
  if(clear){clearLayers();if(S.on)drawRec()}
@@ -400,7 +408,7 @@ async function offlineSave(km){const c=S.map.getCenter(),dy=km/2/111.32,dx=km/2/
 
 async function shareLoc(){if(!S.pos){toast("Waiting for a GPS fix...");return}const u="https://maps.google.com/?q="+S.pos.lat+","+S.pos.lng;
  try{if(navigator.share)await navigator.share({title:"My location",text:"My location: "+u});else{await navigator.clipboard.writeText(u);toast("Location link copied")}}catch{}}
-function help(){dlg({title:"How to use GaliTrack",text:"1. Tap Start Recording and walk. Use Pin to mark landmarks.\n2. Tap Stop & Save to name and store the route.\n3. Open Saved and tap Backtrack to follow a route in reverse, with turn alerts.\n4. Use the menu to download offline maps and share your location.",btns:[["Got it","s",()=>{}]]})}
+function help(){dlg({title:"How to use GaliTrack",text:"1. Tap Start Recording and walk. Use Pin to mark landmarks.\n2. Tap Stop & Save to name and store the route.\n3. Open Saved and tap Follow route (start to end) or Backtrack (end to start) for guidance with turn alerts.\n4. Use the menu to download offline maps and share your location.",btns:[["Got it","s",()=>{}]]})}
 
 /* ---------- wake lock ---------- */
 async function wakeReq(){if(!("wakeLock"in navigator))return;try{S.wake=await navigator.wakeLock.request("screen")}catch{}}
@@ -410,16 +418,17 @@ function releaseWake(){try{S.wake&&S.wake.release()}catch{}S.wake=null}
 function renderRoutes(){let a=routes();const q=S.filter.toLowerCase();if(q)a=a.filter(r=>r.name.toLowerCase().includes(q));
  a.sort(S.sort==="long"?(x,y)=>y.distance-x.distance:S.sort==="name"?(x,y)=>x.name.localeCompare(y.name):(x,y)=>(+y.id)-(+x.id));
  $("list").innerHTML=a.length?a.map(r=>{const id=esc(r.id),n=(r.waypoints||[]).length;return`<div class="rc"><div class="rt"><div><div class="rn">${esc(r.name)}</div><div class="rm">📅 ${esc(r.date)}${r.duration?" • ⏱️ "+fmtT(r.duration):""}${n?" • 📌 "+n:""}</div></div><div class="badge">${fmt(r.distance)}</div></div>
-<div class="ra"><button class="cb" data-a="view" data-id="${id}">View on map</button><button class="cb k" data-a="bt" data-id="${id}">🔄 Backtrack</button></div>
-<div class="ra r1"><button class="cb" data-a="maps" data-id="${id}">Directions to route start (Google Maps)</button></div>
+<div class="ra"><button class="cb k" data-a="fw" data-id="${id}">▶ Follow route</button><button class="cb b" data-a="bt" data-id="${id}">↩ Backtrack</button></div>
+<div class="ra"><button class="cb" data-a="view" data-id="${id}">View on map</button><button class="cb" data-a="maps" data-id="${id}">Directions</button></div>
 <div class="ra r3"><button class="cb" data-a="ren" data-id="${id}">✏️ Rename</button><button class="cb" data-a="gpx" data-id="${id}">⬇️ GPX</button><button class="cb d" data-a="del" data-id="${id}">🗑️</button></div></div>`}).join(""):
  '<div class="empty"><div style="font-size:2.8rem">🧭</div><p><b>No routes found.</b></p><p style="margin-top:6px">Record a route from the Tracker tab or import one from Settings.</p></div>'}
 function routeAction(e){const b=e.target.closest("button[data-a]");if(!b)return;const all=routes(),r=all.find(x=>x.id===b.dataset.id);if(!r)return;const k=b.dataset.a;
- if(k==="view"||k==="bt"){if(S.on){toast("Stop or save the current recording first.");return}
+ if(k==="view"||k==="bt"||k==="fw"){if(S.on){toast("Stop or save the current recording first.");return}
   if(k==="bt")return startBt(r.coordinates,r.waypoints,false);
+  if(k==="fw")return dlg({title:"Follow route",text:"Where do you want to begin?",btns:[["Cancel","",()=>{}],["Nearest point","",()=>startBt(r.coordinates,r.waypoints,false,true,false)],["From the start","s",()=>startBt(r.coordinates,r.waypoints,false,true,true)]]});
   exitBt(false);clearLayers();S.auto=false;S.rec=L.polyline(r.coordinates,LINE).addTo(S.map);flag(r.coordinates[0][0],r.coordinates[0][1]);(r.waypoints||[]).forEach(wpMarker);
   switchTab("tab-tracker");setTimeout(()=>S.map.fitBounds(S.rec.getBounds(),{padding:[50,50]}),150);toast("Viewing: "+r.name)}
- else if(k==="maps")openMaps(r.coordinates[r.coordinates.length-1]);
+ else if(k==="maps")dlg({title:"Directions in Google Maps",text:"Where do you want to go?",btns:[["Cancel","",()=>{}],["Route end","",()=>openMaps(r.coordinates[r.coordinates.length-1])],["Route start","s",()=>openMaps(r.coordinates[0])]]});
  else if(k==="ren")dlg({title:"Rename route",input:1,val:r.name,btns:[["Cancel","",()=>{}],["Save","s",n=>{if(!n)return;r.name=n;store(KEY,all);renderRoutes()}]]});
  else if(k==="gpx")dl(safe(r.name)+".gpx",gpx(r),"application/gpx+xml");
  else if(k==="del"){store(KEY,all.filter(x=>x.id!==r.id));renderRoutes();toast("Route deleted",()=>{store(KEY,all);renderRoutes()})}}
