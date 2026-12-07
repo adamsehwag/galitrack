@@ -156,7 +156,7 @@ nav button b{font-size:1.3rem}nav button.active{color:var(--g)}
       <label class="row"><span>🚦 Travel mode</span><select id="o-mode" class="inp" style="width:auto"><option value="walk">Walking</option><option value="bike">Bike / Scooter</option><option value="car">Car</option></select></label>
       <label class="row"><span>🎯 GPS accuracy filter</span><select id="o-acc" class="inp" style="width:auto"><option value="25">Normal ±25 m</option><option value="15">Good ±15 m</option><option value="8">Strict ±8 m</option></select></label>
       <button id="o-export" class="cb v" style="padding:14px">⬇️ Export all routes (JSON backup)</button>
-      <label class="cb v" style="padding:14px;text-align:center">⬆️ Import (JSON / GPX)<input id="o-import" type="file" accept=".json,.gpx,application/json" multiple hidden /></label>
+      <label class="cb v" style="padding:14px;text-align:center">⬆️ Import (JSON / GPX)<input id="o-import" type="file" multiple hidden /></label>
       <p id="note" class="note"></p>
     </div>
   </section>
@@ -274,7 +274,7 @@ function setupSettings(){
  const ac=$("o-acc");ac.value=String(cfg.acc);ac.onchange=()=>{cfg.acc=+ac.value;store(SET,cfg);toast("Accuracy filter: ±"+cfg.acc+" m")};
  $("note").textContent=NAT?"Recording continues when the screen is locked (a notification is shown). Set battery usage to Unrestricted for GaliTrack. Download offline maps from the menu before travelling without network. Strict accuracy works best in open areas. Data is stored only on this phone, so back it up regularly.":"Tip: In a browser, GPS works only while the screen is on. Download offline maps from the menu before travelling without network. Data is stored only in this browser, so back it up regularly.";
  $("o-export").onclick=()=>{const a=routes();if(!a.length){toast("No saved routes to export.");return}dl("galitrack_backup.json",JSON.stringify(a),"application/json")};
- $("o-import").onchange=e=>{[...e.target.files].forEach(importFile);e.target.value=""}}
+ $("o-import").onchange=e=>{const fs=[...e.target.files];(async()=>{for(const f of fs)await importFile(f);e.target.value=""})()}}
 function fitMap(){if(S.map)S.map.invalidateSize()}
 const canRot=()=>!!(S.map&&S.map.setBearing);
 const absB=()=>canRot()?Math.abs(((S.map.getBearing()+180)%360)-180):0;
@@ -385,7 +385,9 @@ function startBt(coords,wps,live,fwd,lock){
  else S.map.fitBounds(S.bt.getBounds(),{padding:[50,50]});
  toast(live?"Recording paused. Follow the green line.":(fwd?"Following route. ":"Backtrack started. ")+"Follow the green line.");speak(fwd?"Following route":"Backtrack started");if(cfg.mode!=="walk")setTimeout(()=>toast("Note: guidance follows your recorded path and ignores one-way streets and traffic rules."),3000)}
 function btUpdate(lat,lng,acc){const B=S.B;if(!B)return;
- const th=Math.max(mp().off,acc),lo=Math.max(0,Math.min(B.i,B.path.length-2)-5);let s=snap(B.path,B.cum,lat,lng,lo,B.i+80);
+ const th=Math.max(mp().off,acc),lo=Math.max(0,Math.min(B.i,B.path.length-2)-5);let hi=B.i+80;if(B.lock){const W=mp().off*2;hi=B.i+1;while(hi<B.path.length-1&&B.cum[hi]-B.cum[B.i]<W)hi++}
+ let s=snap(B.path,B.cum,lat,lng,lo,hi+1);
+ if(B.lock&&B.i===0&&s.d>th)s={d:dist(lat,lng,B.path[0][0],B.path[0][1]),along:0,i:0,p:B.path[0]};
  if(!B.lock&&s.d>th){const g=snap(B.path,B.cum,lat,lng);if(g.d<s.d)s=g}
  const rem=Math.max(0,B.total-s.along),off=s.d>th;B.d=s.d;
  if(!off||!B.lock)B.i=s.i;
@@ -453,14 +455,18 @@ function dl(name,text,type){
  if(NAT&&PL("Filesystem")&&PL("Share")){PL("Filesystem").writeFile({path:name,data:text,directory:"CACHE",encoding:"utf8"}).then(r=>PL("Share").share({title:name,url:r.uri,dialogTitle:"Save or share route"})).catch(e=>{if(!/cancel/i.test(String(e&&e.message||e)))toast("Export failed.")});return}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 async function importFile(f){try{const t=await f.text();let add;
- if(/\.gpx$/i.test(f.name)){const x=new DOMParser().parseFromString(t,"application/xml"),
-   c=[...x.querySelectorAll("trkpt")].map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon")]),
-   w=[...x.querySelectorAll("wpt")].map(p=>({lat:+p.getAttribute("lat"),lng:+p.getAttribute("lon"),text:(p.querySelector("name")||{}).textContent||"Pin"}));
-  if(c.length<2)throw 0;let d=0;for(let i=1;i<c.length;i++)d+=dist(c[i-1][0],c[i-1][1],c[i][0],c[i][1]);
-  add=[{id:""+Date.now(),name:(x.querySelector("trk > name")||{}).textContent||f.name,date:new Date().toLocaleString("en-IN"),distance:Math.round(d),duration:0,coordinates:c,waypoints:w}]}
+ if(/<gpx[\s>]/i.test(t)){const x=new DOMParser().parseFromString(t,"application/xml");if(x.querySelector("parsererror"))throw"The GPX file is damaged.";
+  const pt=q=>[...x.querySelectorAll(q)].map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon")]).filter(a=>isFinite(a[0])&&isFinite(a[1]));
+  let c=pt("trkpt");if(c.length<2)c=pt("rtept");if(c.length<2)throw"No track or route points found in this GPX file.";
+  const w=[...x.querySelectorAll("wpt")].map(p=>({lat:+p.getAttribute("lat"),lng:+p.getAttribute("lon"),text:(p.querySelector("name")||{}).textContent||"Pin"}));
+  let d=0;for(let i=1;i<c.length;i++)d+=dist(c[i-1][0],c[i-1][1],c[i][0],c[i][1]);
+  if(c.length>300)c=dp(c,1.5).map(i=>c[i]);
+  const nm=(x.querySelector("trk > name,rte > name")||{}).textContent;
+  add=[{id:Date.now()+"-"+Math.random().toString(36).slice(2,6),name:(nm||f.name.replace(/\.[^.]+$/,"")||"Imported route").trim(),date:new Date().toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}),distance:Math.round(d),duration:0,coordinates:c,waypoints:w}]}
  else{const j=JSON.parse(t);add=(Array.isArray(j)?j:[j]).filter(r=>r&&Array.isArray(r.coordinates)&&r.coordinates.length>1).map(r=>({...r,id:String(r.id||Date.now()+Math.random())}))}
- const a=routes(),ids=new Set(a.map(r=>r.id));add=add.filter(r=>!ids.has(r.id));store(KEY,[...add,...a]);renderRoutes();toast(add.length+" route(s) imported")}
- catch{toast("Could not read the file (a valid JSON or GPX file is required).")}}
+ const a=routes(),ids=new Set(a.map(r=>r.id));add=add.filter(r=>!ids.has(r.id));if(!add.length){toast("Nothing new to import (these routes already exist).");return}
+ if(store(KEY,[...add,...a])){renderRoutes();toast(add.length+" route(s) imported")}}
+ catch(e){toast(typeof e==="string"?e:"Could not read the file. Use a GPX or GaliTrack JSON file.")}}
 
 init();
 })();
